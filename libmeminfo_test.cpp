@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <errno.h>
 #include <sys/mman.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -1243,6 +1244,25 @@ TEST(SysMemInfo, TestVmallocInfoAll) {
     std::string file = std::string(tf.path);
 
     EXPECT_EQ(ReadVmallocInfo(file.c_str()), 7 * getpagesize());
+}
+
+TEST(SysMemInfo, TestReadGpuMemWithoutBpfMap) {
+    constexpr const char kBpfGpuMemTotalMap[] = "/sys/fs/bpf/map_gpuMem_gpu_mem_total_map";
+    if (access(kBpfGpuMemTotalMap, F_OK) == 0 || errno != ENOENT) {
+        GTEST_SKIP() << "GPU memory BPF map is not absent";
+    }
+
+    constexpr uint64_t kInitialSize = 1234;
+    uint64_t size = kInitialSize;
+    EXPECT_FALSE(ReadProcessGpuUsageKb(1, 0, &size));
+    EXPECT_EQ(size, kInitialSize);
+    EXPECT_FALSE(ReadGpuTotalUsageKb(&size));
+    EXPECT_EQ(size, kInitialSize);
+
+    const std::unordered_map<uint32_t, uint64_t> initial = {{1, kInitialSize}};
+    auto per_process = initial;
+    EXPECT_FALSE(ReadPerProcessGpuMem(&per_process));
+    EXPECT_EQ(per_process, initial);
 }
 
 TEST(SysMemInfo, TestReadGpuTotalUsageKb) {
